@@ -1,0 +1,37 @@
+# Builds the red-zone table twice a week. Thursday catches scoring corrections and a failed Tuesday.
+name: Red-zone table
+on:
+  schedule:
+    - cron: '17 10 * * 2,4'   # Tuesday and Thursday, 10:17 UTC
+  workflow_dispatch:           # the "Run workflow" button
+    inputs:
+      season:
+        description: 'Season (empty: the current one)'
+        required: false
+permissions:
+  contents: write
+concurrency:
+  group: redzone
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test the counting
+        run: node test/run.js
+      - name: Build the table
+        env:
+          SEASON: ${{ inputs.season }}
+        run: node redzone.js "$SEASON"
+      - name: Save it when it changed
+        run: |
+          git add redzone_*.csv status.json
+          if git diff --cached --quiet; then echo "Nothing changed."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Red-zone table updated"
+          git push
